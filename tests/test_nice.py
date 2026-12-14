@@ -146,3 +146,23 @@ def test_rain_costs_only_its_own_hours():
     assert washout < day(4)[0] < sprinkle < dry
     assert day(0, {"day_rain_cap": 85})[0] == dry  # ceiling only applies to days with rain
     assert s_attrs["rain_hours"] == 1 and s_attrs["why"].startswith("Rain 1 of 12 hours")
+
+
+def test_forecast_hours_carry_rescorable_inputs():
+    """day_score's forecast hours expose the imperial inputs; rescoring them reproduces the hour score."""
+    from datetime import UTC, datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    from custom_components.better_weather.nice import day_score
+
+    tz = ZoneInfo("America/New_York")
+    start = datetime(2026, 5, 14, 12, tzinfo=UTC)
+    rows = [dict(time=start + timedelta(hours=i), apparent_temperature=14 + i, dew_point_2m=8,
+                 wind_speed_10m=10, wind_gusts_10m=25, score_irradiance=300 + 20 * i,
+                 precipitation=0.6 if i == 3 else 0) for i in range(12)]
+    _, attrs = day_score(rows, start.astimezone(tz).date(), tz, 39.94, -75.18)
+    for h in attrs["hourly"]:
+        x = h["inputs"]
+        again = score_components(x["f"], x["d"], x["w"], x["g"], x["i"], x["r"], x["e"])[0]
+        assert abs(again - h["score"]) <= 1
+    assert attrs["hourly"][3]["inputs"]["r"] > 0

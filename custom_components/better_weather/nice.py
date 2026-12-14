@@ -205,7 +205,8 @@ def forecast_rain(row):
     return (row.get("precipitation") or 0) >= FORECAST_RAIN_MM
 
 
-def forecast_score(row, latitude, longitude, cfg=None):
+def forecast_inputs(row, latitude, longitude):
+    """Imperial score_components() arguments for a forecast hour, or None if an input is missing."""
     required = (
         "apparent_temperature",
         "dew_point_2m",
@@ -215,7 +216,7 @@ def forecast_score(row, latitude, longitude, cfg=None):
     )
     if any(row.get(k) is None for k in required):
         return None
-    return score_components(
+    return (
         row["apparent_temperature"] * 1.8 + 32,
         row["dew_point_2m"] * 1.8 + 32,
         row["wind_speed_10m"] / 1.609344,
@@ -224,8 +225,12 @@ def forecast_score(row, latitude, longitude, cfg=None):
         # Blended precipitation is a member mean: a trace from one model is not rain. Hourly mm → in/h.
         row["precipitation"] / 25.4 if forecast_rain(row) else 0.0,
         elevation(row["time"] + timedelta(minutes=30), latitude, longitude),
-        cfg,
     )
+
+
+def forecast_score(row, latitude, longitude, cfg=None):
+    args = forecast_inputs(row, latitude, longitude)
+    return None if args is None else score_components(*args, cfg)
 
 
 def rainy_day(score, day_rain_cap):
@@ -247,7 +252,7 @@ def day_score(rows, day, tz, latitude, longitude, cfg=None, observed=None, now=N
             or not c["nice_wake_hour"] <= local.hour < c["nice_sleep_hour"]
         ):
             continue
-        source = "forecast"
+        source, inputs = "forecast", None
         obs = (observed or {}).get(t.isoformat())
         if now is not None and t + timedelta(hours=1) <= now:
             if obs is None:
@@ -257,15 +262,19 @@ def day_score(rows, day, tz, latitude, longitude, cfg=None, observed=None, now=N
             if obs.get("components"):
                 components.append(obs["components"])
         else:
-            value = forecast_score(row, latitude, longitude, c)
-            if value is None:
+            args = forecast_inputs(row, latitude, longitude)
+            if args is None:
                 continue
+            value = score_components(*args, c)
             score = value[0]
+            # Raw inputs so offline tools (the Nice score tuner) can rescore the hour under other options.
+            inputs = dict(zip(("f", "d", "w", "g", "i", "r", "e"), (round(v, 3) for v in args)))
             components.append(value[1])
             rain = forecast_rain(row)
         if rain:
             rain_hours += 1  # already scaled down by intensity in score_components
-        hourly.append(dict(hour=t.isoformat(), score=score, source=source))
+        hourly.append(dict(hour=t.isoformat(), score=score, source=source)
+                      | ({"inputs": inputs} if inputs else {}))
     score = mean(h["score"] for h in hourly) if hourly else None
     if rain_hours and score is not None:
         score = rainy_day(score, c["day_rain_cap"])

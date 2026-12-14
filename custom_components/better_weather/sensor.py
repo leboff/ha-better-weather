@@ -99,7 +99,10 @@ class BetterWeatherSensor(CoordinatorEntity, SensorEntity):
             day = dt_util.now(skill.tz).date() + timedelta(
                 days=self.key == "nice_tomorrow"
             )
-            return skill.score_day(day)
+            score, attrs = skill.score_day(day)
+            # Forecast hours judge sun against a flat clear-sky level (skill.forecast_cfg); expose it so
+            # hourly[].inputs can be rescored offline exactly.
+            return score, attrs | {"forecast_clear_sky_frac": round(skill.forecast_cfg["clear_sky_frac"], 4)}
         if self.key == "nice_rank":
             # State = rank of the latest fully measured day among every measured day (1 = best).
             n, attrs = self.runtime.history.summary

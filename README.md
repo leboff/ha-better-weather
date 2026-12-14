@@ -80,7 +80,8 @@ use blended precipitation (mm/h → in/h; < 0.25 mm is a trace). Rain costs only
 the hours it falls in. `day_rain_cap` can still hold a rainy day under a ceiling,
 but since v0.4.1 it defaults to 100 (off): rain takes its natural effect. A drizzle on a gorgeous day stays a good day; an all-day soaker
 sinks on its own. (Through v0.3.8 every wet hour was capped flat at 10, `rain_cap`.) Day attributes show each hour,
-its score and source, plus rain-hour counts. Tomorrow also exposes temperature
+its score and source (forecast hours also carry their imperial scoring `inputs`, and the
+day carries `forecast_clear_sky_frac`, so tools can rescore them), plus rain-hour counts. Tomorrow also exposes temperature
 high/low, average dew point and mean model temperature spread in °F.
 
 Live station comfort requires temperature or feels-like, dew point, wind, gust,
