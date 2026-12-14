@@ -217,7 +217,8 @@ Canonical source: `tools/live_score.j2` (Jinja; read it). Port **exactly**:
 DEFAULTS = dict(day_lo=62, day_hi=72, dusk_lo=52, dusk_hi=66, band_full_sun_elev=25,
                 cold_falloff=12, hot_falloff=8, dew_ok=48, dew_bad=62, wind_ok=8, wind_bad=20,
                 gust_ok=18, gust_bad=35, sun_min_elev=10, clear_sky_frac=0.75,
-                w_temp=0.30, w_dew=0.30, w_sun=0.25, w_wind=0.15, rain_cap=10)
+                w_temp=0.30, w_dew=0.30, w_sun=0.25, w_wind=0.15,
+                rain_light_penalty=30, rain_heavy_penalty=95, rain_heavy_in=0.1)   # v0.4.0; was rain_cap=10
 ```
 Units of the formula are **imperial** (°F, mph, W/m²) — convert metric inputs before scoring.
 ```
@@ -232,10 +233,14 @@ nice_score(feels_f, dew_f, wind_mph, gust_mph, irr_wm2, rain_rate, sun_elev_deg,
       sz = sin(radians(sun_elev)); clear = 1098*sz*exp(-0.057/sz)
       s_sun = min(1, irr / (clear*clear_sky_frac)); num += w_sun*s_sun; den += w_sun
   score = 100*num/den
-  if rain_rate > 0: score = min(score, rain_cap)
+  # rain_rate in in/h (0 below rain_hour_min_in). v0.4.0 scales instead of capping at 10:
+  if rain_rate > 0:
+      p = rain_light_penalty + (rain_heavy_penalty - rain_light_penalty) * clamp((rain_rate - rain_hour_min_in)/(rain_heavy_in - rain_hour_min_in), 0, 1)
+      score *= 1 - p/100
   return int(round(score))      # Python round == Jinja round(0) (half-to-even) — keep it
 ```
-Must match **every** case in `tests/fixtures/golden_nice_scores.json` exactly (400 cases).
+Must match **every** dry case in `tests/fixtures/golden_nice_scores.json` exactly; the 130 wet cases were captured
+under the v0.3 flat cap and are checked against the v0.4 scaling instead (fixtures stay untouched).
 
 ### 4.6 Nice sensors (sensor.py)
 - `sensor.<name>_nice_right_now` — live, from **station** values (feels_like or temperature, dew point,
@@ -254,7 +259,7 @@ Must match **every** case in `tests/fixtures/golden_nice_scores.json` exactly (4
   running mean of the right-now score — simplest: keep an in-memory dict hour→list of right-now samples,
   persisted via `Store`) and the corrected forecast hourly score for future hours; day score = mean of
   hourly scores; if any hour (observed: station rain rate mean ≥ `rain_hour_min_in` in/h; forecast:
-  precipitation ≥ 0.25 mm in that hour) is rainy → each such hour scored min(score,10) and the day held under `day_rain_cap` (default 85 since v0.3.8 —
+  precipitation ≥ 0.25 mm in that hour) is rainy → each such hour is scaled down by intensity (v0.4.0; was min(score,10)) and the day held under `day_rain_cap` (default 85 since v0.3.8 —
   was 35, which tied most rainy days at 35; observed hours below `rain_hour_min_in` aren't capped). Attributes: `observed_hours`, `forecast_hours`, `hourly` (list of {hour, score, source}),
   `rain_hours`.
 - `sensor.<name>_nice_tomorrow` — same day-score over tomorrow's wake..sleep hours, forecast only.

@@ -126,6 +126,8 @@ class BetterWeatherOptionsFlow(OptionsFlow):
                 or c["gust_ok"] >= c["gust_bad"]
                 or c["nice_wake_hour"] >= c["nice_sleep_hour"]
                 or c["w_temp"] + c["w_dew"] + c["w_wind"] <= 0
+                or c["rain_light_penalty"] > c["rain_heavy_penalty"]
+                or c["rain_heavy_in"] <= c["rain_hour_min_in"]
             ):
                 errors["base"] = "invalid_thresholds"
             if not errors:
@@ -169,8 +171,10 @@ class BetterWeatherOptionsFlow(OptionsFlow):
                 low, high = 0, 1
             elif key in ("nice_wake_hour", "nice_sleep_hour"):
                 low, high, step = 0, 23 if key == "nice_wake_hour" else 24, 1
-            elif key in ("rain_cap", "day_rain_cap"):
+            elif key in ("day_rain_cap", "rain_light_penalty", "rain_heavy_penalty"):
                 low, high = 0, 100
+            elif key == "rain_heavy_in":
+                low, high = 0.001, 5
             elif key in ("rain_hour_min_in", "sun_min_elev"):
                 low = 0
             schema[vol.Required(key, default=values[key])] = selector.NumberSelector(

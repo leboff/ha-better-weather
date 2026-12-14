@@ -1,13 +1,17 @@
 {
   "domain": "better_weather",
   "name": "Better Weather",
-  "codeowners": ["@leboff"],
+  "codeowners": [
+    "@leboff"
+  ],
   "config_flow": true,
-  "dependencies": ["recorder"],
+  "dependencies": [
+    "recorder"
+  ],
   "documentation": "https://github.com/leboff/ha-better-weather",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/leboff/ha-better-weather/issues",
   "requirements": [],
-  "version": "0.3.8"
+  "version": "0.4.0"
 }

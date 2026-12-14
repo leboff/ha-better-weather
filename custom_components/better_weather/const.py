@@ -28,7 +28,12 @@ DEFAULTS = dict(
     w_dew=0.30,
     w_sun=0.25,
     w_wind=0.15,
-    rain_cap=10,
+    # Rain scales a wet hour down by intensity (v0.4.0): the hour keeps (1 - penalty) of its score, the
+    # penalty sliding linearly from rain_light_penalty % at the wet threshold to rain_heavy_penalty % at
+    # rain_heavy_in (in/h) and above. Replaces the flat per-hour cap (rain_cap) used through v0.3.8.
+    rain_light_penalty=30,
+    rain_heavy_penalty=95,
+    rain_heavy_in=0.1,
 )
 OPTION_DEFAULTS = {
     **DEFAULTS,

@@ -30,18 +30,33 @@ def _f(v):
     return f"{v:.0f}"
 
 
-def breakdown(parts, rain_capped, rain_cap):
-    """Plain-English 'why': each factor's points out of its max, biggest loss first."""
+def rain_penalty(rate_in_h, c):
+    """Share (0..1) of an hour's score that rain takes, growing linearly with intensity."""
+    lo = c.get("rain_hour_min_in", 0.01)
+    hi = c["rain_heavy_in"]
+    light, heavy = c["rain_light_penalty"] / 100, c["rain_heavy_penalty"] / 100
+    if rate_in_h >= hi or hi <= lo:
+        return heavy
+    if rate_in_h <= lo:
+        return light
+    return light + (heavy - light) * (rate_in_h - lo) / (hi - lo)
+
+
+def breakdown(parts, rain=None):
+    """Plain-English 'why': each factor's points out of its max, biggest loss first.
+
+    `rain` is (rate in/h, points lost) when the hour is wet; it leads the reason."""
     rows = sorted(parts, key=lambda p: p["lost"], reverse=True)
     bits = [f"{p['label']} −{p['lost']:.0f}: {p['detail']}" for p in rows if p["lost"] >= 0.5]
-    if rain_capped:
-        bits.insert(0, f"Raining: capped at {rain_cap:.0f}")
+    if rain:
+        bits.insert(0, f"Raining {rain[0]:.2f} in/h: −{rain[1]:.0f}")
     return rows, " · ".join(bits) if bits else "Nothing holding it back"
 
 
 def score_components(
     feels_f, dew_f, wind_mph, gust_mph, irr_wm2, rain_rate, sun_elev_deg, cfg=None
 ):
+    """Hourly comfort 0..100. `rain_rate` is in/h; callers pass 0 for hours below the wet threshold."""
     c = DEFAULTS | (cfg or {})
 
     def clamp(v):
@@ -76,9 +91,11 @@ def score_components(
         num += c["w_sun"] * sun
         den += c["w_sun"]
     score = 100 * num / den
-    rain_capped = rain_rate > 0 and score > c["rain_cap"]
+    rain = None
     if rain_rate > 0:
-        score = min(score, c["rain_cap"])
+        lost = score * rain_penalty(rain_rate, c)
+        rain = (rain_rate, lost)
+        score -= lost
 
     def part(key, label, weight, s, detail):
         mx = 100 * weight / den
@@ -102,7 +119,7 @@ def score_components(
     if sun is not None:
         parts.append(part("sun", "Sun", c["w_sun"], sun,
                           f"{min(100, round(100 * sun_raw))}% of a clear sky at this sun angle"))
-    rows, summary = breakdown(parts, rain_capped, c["rain_cap"])
+    rows, summary = breakdown(parts, rain)
     return int(round(score)), {
         "s_temp": round(temp, 2),
         "s_dew": round(dew, 2),
@@ -117,9 +134,11 @@ def score_components(
             "wind_mph": round(wind_mph, 1),
             "gust_mph": round(gust_mph, 1),
             "sun_pct": min(100, round(100 * sun_raw)) if sun_raw is not None else None,
+            "rain_in_h": round(rain_rate, 3),
             "ideal_lo": round(lo, 1),
             "ideal_hi": round(hi, 1),
         },
+        "rain_lost": round(rain[1], 1) if rain else 0,
     }
 
 
@@ -169,7 +188,7 @@ def day_breakdown(components):
         for k, v in acc.items()
         if v["max"] > 0
     ]
-    rows, summary = breakdown(parts, False, 0)
+    rows, summary = breakdown(parts)
     return rows, summary
 
 
@@ -202,18 +221,18 @@ def forecast_score(row, latitude, longitude, cfg=None):
         row["wind_speed_10m"] / 1.609344,
         row["wind_gusts_10m"] / 1.609344,
         row["score_irradiance"],
-        # Blended precipitation is a member mean: a trace from one model is not rain.
-        1.0 if forecast_rain(row) else 0.0,
+        # Blended precipitation is a member mean: a trace from one model is not rain. Hourly mm → in/h.
+        row["precipitation"] / 25.4 if forecast_rain(row) else 0.0,
         elevation(row["time"] + timedelta(minutes=30), latitude, longitude),
         cfg,
     )
 
 
-def rainy_day(score, rain_cap):
-    """Rain costs only the hours it fell in (each scored <= rain_cap per hour, 10 by default); the day
-    keeps the rest. A sprinkle before 9 on a gorgeous day stays a good day; an all-day soaker sinks on its
-    own. day_rain_cap is just a ceiling: a day with any rain is never 'gorgeous'."""
-    return min(score, rain_cap)
+def rainy_day(score, day_rain_cap):
+    """Rain costs only the hours it fell in, each scaled down by its intensity (rain_penalty); the day
+    keeps the rest. A drizzle on a gorgeous day stays a good day; an all-day soaker sinks on its own.
+    day_rain_cap is just a ceiling: a day with any rain is never 'gorgeous'."""
+    return min(score, day_rain_cap)
 
 
 def day_score(rows, day, tz, latitude, longitude, cfg=None, observed=None, now=None):
@@ -245,8 +264,7 @@ def day_score(rows, day, tz, latitude, longitude, cfg=None, observed=None, now=N
             components.append(value[1])
             rain = forecast_rain(row)
         if rain:
-            score = min(score, 10)
-            rain_hours += 1
+            rain_hours += 1  # already scaled down by intensity in score_components
         hourly.append(dict(hour=t.isoformat(), score=score, source=source))
     score = mean(h["score"] for h in hourly) if hourly else None
     if rain_hours and score is not None:
@@ -259,7 +277,7 @@ def day_score(rows, day, tz, latitude, longitude, cfg=None, observed=None, now=N
     )
     factors, why = day_breakdown(components)
     if factors and rain_hours:
-        why = f"Rain {rain_hours} of {len(hourly)} hours (those hours count ≤{c['rain_cap']:.0f}) · {why}"
+        why = f"Rain {rain_hours} of {len(hourly)} hours (scaled down by how hard it rained) · {why}"
     if factors:
         # Forecast hours plus measured hours that kept their conditions (today).
         attrs |= {"breakdown": factors, "why": why, "breakdown_hours": len(components)}

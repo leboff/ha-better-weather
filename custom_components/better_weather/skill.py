@@ -136,7 +136,9 @@ class SkillLog:
                 values["wind_speed"] / 1.609344,
                 values["wind_gust"] / 1.609344,
                 values["irradiance"],
-                values.get("precipitation_rate") or 0,
+                # mm/h → in/h; below the wet threshold (a few drops) the hour isn't rainy, as in history.
+                rain if (rain := (values.get("precipitation_rate") or 0) / 25.4)
+                >= self.cfg["rain_hour_min_in"] else 0,
                 elevation(now, self.latitude, self.longitude),
                 self.score_cfg,
             )
@@ -256,7 +258,7 @@ class SkillLog:
         ]
         if len(hours) < sleep - wake:
             return None
-        score = mean(min(v["score"], 10) if v["rain"] else v["score"] for v in hours)
+        score = mean(v["score"] for v in hours)  # wet hours are already scaled down by intensity
         rainy = any(v["rain"] for v in hours)
         if rainy:
             score = rainy_day(score, self.cfg["day_rain_cap"])

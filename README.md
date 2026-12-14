@@ -71,10 +71,15 @@ already exists. All six entities belong to one service device.
 Weather values use Home Assistant's display units. Comfort thresholds always use
 °F and mph, matching the canonical comfort formula; irradiance stays in W/m².
 Low-sun comfort favors cooler temperatures and omits the sunshine weight below
-10° solar elevation. Any rain caps an hourly comfort score at 10. Rain costs
-only the hours it falls in (each rainy hour counts at most 10); a day with any
-rainy hour tops out at 85 by default (`day_rain_cap`). A sprinkle before 9 on a
-gorgeous day stays a good day; an all-day soaker sinks on its own. Day attributes show each hour,
+10° solar elevation. Rain scales an hour down by how hard it rains (v0.4.0): a wet
+hour (≥ `rain_hour_min_in`, 0.01 in/h) keeps `1 − penalty` of its comfort score, the
+penalty growing linearly from `rain_light_penalty` (30%) at the threshold to
+`rain_heavy_penalty` (95%) at `rain_heavy_in` (0.1 in/h) and above, so an 80-point
+hour is ~56 in a drizzle, ~40 at 0.05 in/h and ~4 in a downpour. Forecast hours
+use blended precipitation (mm/h → in/h; < 0.25 mm is a trace). Rain costs only
+the hours it falls in; a day with any rainy hour tops out at 85 by default
+(`day_rain_cap`). A drizzle on a gorgeous day stays a good day; an all-day soaker
+sinks on its own. (Through v0.3.8 every wet hour was capped flat at 10, `rain_cap`.) Day attributes show each hour,
 its score and source, plus rain-hour counts. Tomorrow also exposes temperature
 high/low, average dew point and mean model temperature spread in °F.
 
