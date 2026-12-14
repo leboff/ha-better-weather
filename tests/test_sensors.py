@@ -47,7 +47,7 @@ async def test_tomorrow_rain_cap(hass, setup_entry):
     await hass.async_block_till_done()
     state = hass.states.get("sensor.better_weather_nice_tomorrow")
     assert state.state != "unavailable"
-    assert float(state.state) <= 85
+    assert float(state.state) < 100  # no day cap by default (v0.4.1); the wet hour itself is docked
     assert state.attributes["rain_hours"] >= 1
     assert all(h["source"] == "forecast" for h in state.attributes["hourly"])
     wet = next(
@@ -123,13 +123,13 @@ async def test_snapshot_finalize_persist(hass, setup_entry, freezer, statistics)
             val("wind_speed"),
             val("wind_gust", "max"),
             val("irradiance"),
-            val("precipitation_intensity"),
+            val("precipitation_intensity") if wet else 0,
             elevation(t + timedelta(minutes=30), log.latitude, log.longitude),
             log.score_cfg,  # observed hours use the station's learned clear-sky curve
         )
-        scores.append(min(score, 10) if wet else score)
+        scores.append(score)  # wet hours are scaled inside nice_score (v0.4.0)
         rain |= wet
-    expected = round(min(mean(scores), 85) if rain else mean(scores), 1)
+    expected = round(mean(scores), 1)  # day_rain_cap defaults to 100 (off)
     assert finalized["observed"] == expected
     runtime.forecast.async_update_listeners()
     await hass.async_block_till_done()

@@ -42,7 +42,7 @@ OPTION_DEFAULTS = {
     "correction_enabled": True,
     "nice_wake_hour": 8,
     "nice_sleep_hour": 20,
-    "day_rain_cap": 85,
+    "day_rain_cap": 100,  # off by default since v0.4.1: scaled rain hours carry the cost on their own
     "rain_hour_min_in": 0.01,
 }
 STATION_KEYS = [

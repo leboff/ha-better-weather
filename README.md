@@ -77,8 +77,8 @@ penalty growing linearly from `rain_light_penalty` (30%) at the threshold to
 `rain_heavy_penalty` (95%) at `rain_heavy_in` (0.1 in/h) and above, so an 80-point
 hour is ~56 in a drizzle, ~40 at 0.05 in/h and ~4 in a downpour. Forecast hours
 use blended precipitation (mm/h → in/h; < 0.25 mm is a trace). Rain costs only
-the hours it falls in; a day with any rainy hour tops out at 85 by default
-(`day_rain_cap`). A drizzle on a gorgeous day stays a good day; an all-day soaker
+the hours it falls in. `day_rain_cap` can still hold a rainy day under a ceiling,
+but since v0.4.1 it defaults to 100 (off): rain takes its natural effect. A drizzle on a gorgeous day stays a good day; an all-day soaker
 sinks on its own. (Through v0.3.8 every wet hour was capped flat at 10, `rain_cap`.) Day attributes show each hour,
 its score and source, plus rain-hour counts. Tomorrow also exposes temperature
 high/low, average dew point and mean model temperature spread in °F.

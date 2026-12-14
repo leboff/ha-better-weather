@@ -80,7 +80,7 @@ Options flow (plain `OptionsFlow` + update listener → reload; NOT `OptionsFlow
 - `correction_enabled` (bool, default true)
 - Nice-score thresholds (all from §5 `DEFAULTS`, each a NumberSelector) — keep them in one dict in const.py
 - `nice_wake_hour` (default 8), `nice_sleep_hour` (default 20)
-- `day_rain_cap` (default 85), `rain_hour_min_in` (default 0.01)
+- `day_rain_cap` (default 85; 100 = off since v0.4.1), `rain_hour_min_in` (default 0.01)
 
 All station sensors may be changed later via a **reconfigure** step (`async_step_reconfigure`).
 
